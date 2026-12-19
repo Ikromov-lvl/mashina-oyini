@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Shahar Poygasi - Multiplayer</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- PeerJS CDN (P2P Multiplayer) -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            background-color: #050505;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* Glassmorphism Styling */
+        .glass {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Speedometer Gauge Glow */
+        .speed-glow {
+            text-shadow: 0 0 12px rgba(59, 130, 246, 0.6);
+        }
+        
+        .nitro-glow {
+            box-shadow: 0 0 15px rgba(236, 72, 153, 0.6);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- LOBBY SCREEN (OVERLAY) -->
+    <div id="lobby-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+        <div class="glass max-w-md w-full rounded-2xl p-6 md:p-8 shadow-2xl border border-slate-700/50 relative overflow-hidden">
+            <!-- Decorative Light Streaks -->
+            <div class="absolute -top-24 -left-24 w-48 h-48 bg-blue-600/30 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -right-24 w-48 h-48 bg-purple-600/30 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div class="text-center mb-6 relative">
+                <h1 class="text-3xl md:text-4xl font-extrabold tracking-wider bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-500 bg-clip-text text-transparent italic">
+                    CITY RACER 3D
+                </h1>
+                <p class="text-xs text-slate-400 mt-1 uppercase tracking-widest font-semibold">Onlayn Ko'p Foydalanuvchili Poyga</p>
+            </div>
+
+            <div class="space-y-4 relative">
+                <!-- Nickname Input -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                        <i class="fa-solid fa-user mr-1 text-blue-400"></i> Nik-nomingiz
+                    </label>
+                    <input type="text" id="player-name-input" maxlength="12" value="Poygachi" 
+                        class="w-full bg-slate-900/80 border border-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-xl px-4 py-3 text-white placeholder-slate-500 outline-none transition">
+                </div>
+
+                <!-- Car Color Selector -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                        <i class="fa-solid fa-palette mr-1 text-purple-400"></i> Mashina Rangi
+                    </label>
+                    <div class="flex items-center justify-between gap-2 bg-slate-900/50 p-2 rounded-xl border border-slate-800">
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110 ring-2 ring-white" data-color="#ef4444" style="background-color: #ef4444;"></button>
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110" data-color="#3b82f6" style="background-color: #3b82f6;"></button>
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110" data-color="#10b981" style="background-color: #10b981;"></button>
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110" data-color="#f59e0b" style="background-color: #f59e0b;"></button>
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110" data-color="#8b5cf6" style="background-color: #8b5cf6;"></button>
+                        <button type="button" class="color-btn w-8 h-8 rounded-lg transition transform hover:scale-110" data-color="#ec4899" style="background-color: #ec4899;"></button>
+                        <input type="color" id="custom-color-picker" value="#3b82f6" class="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0">
+                    </div>
+                </div>
+
+                <!-- Game Actions -->
+                <div class="pt-2 space-y-3">
+                    <button id="btn-create-room" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 font-bold py-3 px-4 rounded-xl shadow-lg shadow-blue-600/30 transition transform active:scale-95 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus-circle"></i> Yangi Xona Yaratish
+                    </button>
+
+                    <div class="flex items-center gap-2 my-2">
+                        <div class="flex-1 border-t border-slate-800"></div>
+                        <span class="text-xs text-slate-500 uppercase">YOKI</span>
+                        <div class="flex-1 border-t border-slate-800"></div>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <input type="text" id="room-code-input" placeholder="Xona kodi (masalan: 1234)" 
+                            class="flex-1 bg-slate-900/80 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm uppercase font-mono tracking-wider text-white placeholder-slate-500 outline-none">
+                        <button id="btn-join-room" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold px-5 py-2.5 rounded-xl transition active:scale-95 text-sm flex items-center gap-1">
+                            <i class="fa-solid fa-right-to-bracket"></i> Kirish
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls Info Box -->
+            <div class="mt-6 pt-4 border-t border-slate-800/80 text-xs text-slate-400 space-y-1">
+                <div class="flex justify-between"><span>Haydash:</span> <span class="text-slate-200 font-mono">WASD / Yo'nalishlar</span></div>
+                <div class="flex justify-between"><span>Dreyf / Tormoz:</span> <span class="text-slate-200 font-mono">Bo'shliq (Space)</span></div>
+                <div class="flex justify-between"><span>Nitro Tezlatqich:</span> <span class="text-slate-200 font-mono">Shift</span></div>
+                <div class="flex justify-between"><span>Kamera Ko'rinishi:</span> <span class="text-slate-200 font-mono">C Klaviaturasi</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD (HEADS UP DISPLAY) IN GAME -->
+    <div id="hud-screen" class="fixed inset-0 z-10 pointer-events-none hidden flex-col justify-between p-4 md:p-6">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-start w-full">
+            <!-- Room Info & Player Status -->
+            <div class="glass p-3 rounded-2xl pointer-events-auto flex items-center gap-3">
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-slate-400">Xona kodi</div>
+                    <div class="flex items-center gap-2">
+                        <span id="hud-room-code" class="font-mono text-lg font-bold text-blue-400">----</span>
+                        <button id="btn-copy-code" class="text-xs bg-slate-800 hover:bg-slate-700 p-1.5 rounded-lg text-slate-300 transition" title="Kodni nusxalash">
+                            <i class="fa-solid fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Players List -->
+            <div class="glass p-3 rounded-2xl max-w-xs w-full pointer-events-auto">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-300">
+                        <i class="fa-solid fa-users text-indigo-400 mr-1"></i> O'yinchilar (<span id="player-count">1</span>)
+                    </span>
+                    <span class="flex h-2 w-2 relative">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                </div>
+                <div id="players-list-container" class="space-y-1 max-h-24 overflow-y-auto pr-1 text-xs">
+                    <!-- Dynamic player list -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar HUD -->
+        <div class="flex justify-between items-end w-full">
+            <!-- Speedometer & Nitro -->
+            <div class="glass p-4 rounded-3xl pointer-events-auto flex items-center gap-6">
+                <!-- Speed Display -->
+                <div class="text-center">
+                    <div id="speed-val" class="text-4xl md:text-5xl font-black italic tracking-tighter speed-glow text-white font-mono">0</div>
+                    <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">KM/SOAT</div>
+                </div>
+
+                <!-- Nitro Gauge -->
+                <div class="w-32">
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span class="text-pink-400"><i class="fa-solid fa-bolt mr-1"></i>NITRO</span>
+                        <span id="nitro-val" class="text-slate-300 font-mono">100%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-3 rounded-full overflow-hidden p-0.5 border border-slate-700">
+                        <div id="nitro-bar" class="bg-gradient-to-r from-purple-500 to-pink-500 h-full rounded-full transition-all duration-75 nitro-glow" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Minimap Container -->
+            <div class="glass p-2 rounded-2xl pointer-events-auto relative">
+                <canvas id="minimap-canvas" width="140" height="140" class="rounded-xl bg-slate-950/80 border border-slate-800"></canvas>
+                <div class="absolute top-3 left-3 text-[9px] font-bold bg-slate-900/80 px-1.5 py-0.5 rounded text-slate-400 uppercase">Xarita</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN GAME LOGIC SCRIPT -->
+    <script>
+        /**
+         * GAME ENGINE & MULTIPLAYER SYSTEM
+         */
+
+        // --- CONSTANTS & CONFIG ---
+        const PEER_PREFIX = "3d-car-city-room-";
+        let localPlayerColor = "#3b82f6";
+        let localPlayerName = "Poygachi";
+        let currentRoomId = null;
+        let isHost = false;
+
+        // Sound System (Web Audio API)
+        class SoundController {
+            constructor() {
+                this.ctx = null;
+                this.engineOsc = null;
+                this.engineGain = null;
+                this.nitroGain = null;
+                this.driftGain = null;
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) return;
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+
+                    // Engine Audio Setup
+                    this.engineOsc = this.ctx.createOscillator();
+                    this.engineGain = this.ctx.createGain();
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.setValueAtTime(40, this.ctx.currentTime);
+                    this.engineGain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+                    this.engineOsc.connect(this.engineGain);
+                    this.engineGain.connect(this.ctx.destination);
+                    this.engineOsc.start();
+
+                    // Nitro Noise Sound
+                    this.nitroGain = this.ctx.createGain();
+                    this.nitroGain.gain.setValueAtTime(0, this.ctx.currentTime);
+                    const noiseBuffer = this.createNoiseBuffer();
+                    const nitroSource = this.ctx.createBufferSource();
+                    nitroSource.buffer = noiseBuffer;
+                    nitroSource.loop = true;
+                    nitroSource.connect(this.nitroGain);
+                    this.nitroGain.connect(this.ctx.destination);
+                    nitroSource.start();
+
+                    // Drift Noise
+                    this.driftGain = this.ctx.createGain();
+                    this.driftGain.gain.setValueAtTime(0, this.ctx.currentTime);
+                    const driftSource = this.ctx.createBufferSource();
+                    driftSource.buffer = noiseBuffer;
+                    driftSource.loop = true;
+                    
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 1000;
+                    driftSource.connect(filter);
+                    filter.connect(this.driftGain);
+                    this.driftGain.connect(this.ctx.destination);
+                    driftSource.start();
+
+                    this.initialized = true;
+                } catch(e) {
+                    console.log("Audio Init failed:", e);
+                }
+            }
+
+            createNoiseBuffer() {
+                const bufferSize = this.ctx.sampleRate * 2;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const output = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                return buffer;
+            }
+
+            update(speed, isNitro, isDrifting) {
+                if (!this.initialized || !this.ctx) return;
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+
+                // Engine Pitch
+                const targetFreq = 40 + Math.abs(speed) * 2.2;
+                this.engineOsc.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.1);
+                
+                // Nitro Sound Volume
+                this.nitroGain.gain.setTargetAtTime(isNitro ? 0.15 : 0, this.ctx.currentTime, 0.05);
+
+                // Drift Sound Volume
+                this.driftGain.gain.setTargetAtTime(isDrifting && Math.abs(speed) > 15 ? 0.1 : 0, this.ctx.currentTime, 0.05);
+            }
+        }
+        const sounds = new SoundController();
+
+        // --- GAME VARIABLES ---
+        let scene, camera, renderer;
+        let localCarGroup, carBodyMesh;
+        let buildings = [];
+        let otherPlayers = {}; // peerId -> { mesh, name, color, targetPos, targetRot }
+        let peer = null;
+        let connections = {}; // active peer data connections
+
+        // Car Physics Variables
+        const physics = {
+            x: 0, z: 0, y: 0.5,
+            rotation: 0,
+            speed: 0,
+            maxSpeed: 140, // km/h
+            maxNitroSpeed: 210,
+            accel: 0.25,
+            decel: 0.15,
+            friction: 0.98,
+            turnSpeed: 0.032,
+            nitro: 100,
+            isNitroActive: false,
+            isDrifting: false,
+            driftFactor: 1
+        };
+
+        // Key Inputs
+        const keys = { W: false, A: false, S: false, D: false, Space: false, Shift: false };
+        let cameraMode = 0; // 0: Chase Cam, 1: Hood Cam, 2: Top Cam
+
+        // City Layout Parameters
+        const CITY_SIZE = 600;
+        const BLOCK_SIZE = 60;
+        const ROAD_WIDTH = 25;
+
+        // Initialize Application
+        window.addEventListener('DOMContentLoaded', () => {
+            setupLobbyUI();
+            init3DScene();
+            setupInputs();
+            animate();
+        });
+
+        // --- LOBBY & UI INTERACTION ---
+        function setupLobbyUI() {
+            // Color selection tiles
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('ring-2', 'ring-white'));
+                    btn.classList.add('ring-2', 'ring-white');
+                    localPlayerColor = btn.dataset.color;
+                    updateLocalCarColor(localPlayerColor);
+                });
+            });
+
+            document.getElementById('custom-color-picker').addEventListener('input', (e) => {
+                localPlayerColor = e.target.value;
+                updateLocalCarColor(localPlayerColor);
+            });
+
+            // Room Buttons
+            document.getElementById('btn-create-room').addEventListener('click', () => {
+                const roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+                startMultiplayerGame(roomCode, true);
+            });
+
+            document.getElementById('btn-join-room').addEventListener('click', () => {
+                const code = document.getElementById('room-code-input').value.trim();
+                if (code) {
+                    startMultiplayerGame(code, false);
+                } else {
+                    alert("Iltimos, xona kodini kiriting!");
+                }
+            });
+
+            // Copy Code Button
+            document.getElementById('btn-copy-code').addEventListener('click', () => {
+                if (currentRoomId) {
+                    navigator.clipboard.writeText(currentRoomId);
+                    alert("Xona kodi buferga nusxalandi: " + currentRoomId);
+                }
+            });
+        }
+
+        // --- THREE.JS SCENE SETUP ---
+        function init3DScene() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0f1d);
+            scene.fog = new THREE.FogExp2(0x0a0f1d, 0.0035);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            container.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfff5ea, 1.2);
+            sunLight.position.set(150, 200, 100);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 0.5;
+            sunLight.shadow.camera.far = 500;
+            const d = 250;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // Build Environment & Local Car
+            buildCity();
+            localCarGroup = createCarMesh(localPlayerColor);
+            scene.add(localCarGroup);
+
+            // Window Resize
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- CITY GENERATION ---
+        function buildCity() {
+            // Ground (Road Infrastructure Base)
+            const groundGeo = new THREE.PlaneGeometry(CITY_SIZE * 2, CITY_SIZE * 2);
+            const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Building Materials
+            const buildingMats = [
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.2, metalness: 0.5 }),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.3 }),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 })
+            ];
+
+            // Window Emissive Material
+            const windowMat = new THREE.MeshStandardMaterial({ 
+                color: 0xfde047,
